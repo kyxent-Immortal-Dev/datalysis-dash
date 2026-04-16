@@ -1,0 +1,122 @@
+// Datalysis - Olist E-Commerce Star Schema
+// Layers: raw → clean → gold (dwh)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==============================================
+// GOLD LAYER - Star Schema (DWH)
+// ==============================================
+
+model DimDate {
+  id          Int      @id @default(autoincrement())
+  dateKey     DateTime @unique @map("date_key") @db.Date
+  year        Int
+  quarter     Int
+  month       Int
+  monthName   String   @map("month_name")
+  week        Int
+  dayOfWeek   Int      @map("day_of_week")
+  dayName     String   @map("day_name")
+  isWeekend   Boolean  @map("is_weekend")
+
+  factSales   FactSales[] @relation("PurchaseDateDim")
+
+  @@map("dim_date")
+  @@schema("gold")
+}
+
+model DimCustomer {
+  id               Int    @id @default(autoincrement())
+  customerKey      String @unique @map("customer_key")
+  customerId       String @map("customer_id")
+  customerUniqueId String @map("customer_unique_id")
+  city             String?
+  state            String?
+  zipCodePrefix    String? @map("zip_code_prefix")
+
+  factSales        FactSales[]
+
+  @@map("dim_customer")
+  @@schema("gold")
+}
+
+model DimProduct {
+  id                  Int     @id @default(autoincrement())
+  productKey          String  @unique @map("product_key")
+  productId           String  @map("product_id")
+  categoryName        String? @map("category_name")
+  categoryNameEnglish String? @map("category_name_english")
+  weightG             Float?  @map("weight_g")
+  lengthCm            Float?  @map("length_cm")
+  heightCm            Float?  @map("height_cm")
+  widthCm             Float?  @map("width_cm")
+
+  factSales           FactSales[]
+
+  @@map("dim_product")
+  @@schema("gold")
+}
+
+model DimOrder {
+  id                       Int       @id @default(autoincrement())
+  orderKey                 String    @unique @map("order_key")
+  orderId                  String    @map("order_id")
+  status                   String
+  purchaseTimestamp        DateTime  @map("purchase_timestamp")
+  approvedAt               DateTime? @map("approved_at")
+  deliveredCarrierDate     DateTime? @map("delivered_carrier_date")
+  deliveredCustomerDate    DateTime? @map("delivered_customer_date")
+  estimatedDeliveryDate    DateTime? @map("estimated_delivery_date")
+
+  factSales                FactSales[]
+
+  @@map("dim_order")
+  @@schema("gold")
+}
+
+// ==============================================
+// FACT TABLE (grain: 1 row per order_item)
+// ==============================================
+
+model FactSales {
+  id                    Int      @id @default(autoincrement())
+  orderId               String   @map("order_id")
+  orderItemId           Int      @map("order_item_id")
+
+  // FK to dimensions
+  dateKey               Int      @map("date_key")
+  customerKey           Int      @map("customer_key")
+  productKey            Int      @map("product_key")
+  orderKey              Int      @map("order_key")
+
+  // Measures
+  itemPrice             Decimal  @map("item_price") @db.Decimal(12, 2)
+  freightValue          Decimal  @map("freight_value") @db.Decimal(12, 2)
+  paymentValueAllocated Decimal  @map("payment_value_allocated") @db.Decimal(12, 2) // prorated
+
+  // Flags
+  isDelivered           Boolean  @default(false) @map("is_delivered")
+  isCanceled            Boolean  @default(false) @map("is_canceled")
+  isOnTime              Boolean? @map("is_on_time")
+
+  // Relations
+  dimDate               DimDate     @relation("PurchaseDateDim", fields: [dateKey], references: [id])
+  dimCustomer           DimCustomer @relation(fields: [customerKey], references: [id])
+  dimProduct            DimProduct  @relation(fields: [productKey], references: [id])
+  dimOrder              DimOrder    @relation(fields: [orderKey], references: [id])
+
+  @@unique([orderId, orderItemId])
+  @@index([dateKey])
+  @@index([customerKey])
+  @@index([productKey])
+  @@index([orderKey])
+  @@map("fact_sales")
+  @@schema("gold")
+}
