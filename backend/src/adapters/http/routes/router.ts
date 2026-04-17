@@ -1,6 +1,6 @@
 // Adapters: Express Router
 
-import { Router } from 'express';
+import { NextFunction, Request, Response, Router } from 'express';
 import { KpiController } from '../controllers/KpiController';
 import { TrendController } from '../controllers/TrendController';
 import { RankingsController } from '../controllers/RankingsController';
@@ -15,6 +15,11 @@ export function createRouter(deps: {
   healthRepository: IHealthRepository;
 }): Router {
   const router = Router();
+  const wrap = (handler: (req: Request, res: Response) => Promise<void>) => {
+    return (req: Request, res: Response, next: NextFunction) => {
+      handler(req, res).catch(next);
+    };
+  };
 
   // ── Health ────────────────────────────────────────────────────────
   router.get('/health', async (_req, res) => {
@@ -27,33 +32,33 @@ export function createRouter(deps: {
   });
 
   // ── KPIs ──────────────────────────────────────────────────────────
-  router.get('/kpis', (req, res) => deps.kpiController.getKpis(req, res));
+  router.get('/kpis', wrap((req, res) => deps.kpiController.getKpis(req, res)));
 
   // ── Trend ─────────────────────────────────────────────────────────
-  router.get('/trend/revenue', (req, res) =>
-    deps.trendController.getRevenueTrend(req, res)
+  router.get(
+    '/trend/revenue',
+    wrap((req, res) => deps.trendController.getRevenueTrend(req, res))
   );
 
   // ── Rankings ──────────────────────────────────────────────────────
-  router.get('/rankings/products', (req, res) =>
-    deps.rankingsController.getTopProducts(req, res)
+  router.get(
+    '/rankings/products',
+    wrap((req, res) => deps.rankingsController.getTopProducts(req, res))
   );
 
   // ── Meta (filter options) ─────────────────────────────────────────
-  router.get('/meta/categories', (req, res) =>
-    deps.metaController.getCategories(req, res)
+  router.get('/meta/categories', wrap((req, res) => deps.metaController.getCategories(req, res)));
+  router.get(
+    '/meta/order-statuses',
+    wrap((req, res) => deps.metaController.getOrderStatuses(req, res))
   );
-  router.get('/meta/order-statuses', (req, res) =>
-    deps.metaController.getOrderStatuses(req, res)
-  );
-  router.get('/meta/customer-states', (req, res) =>
-    deps.metaController.getCustomerStates(req, res)
+  router.get(
+    '/meta/customer-states',
+    wrap((req, res) => deps.metaController.getCustomerStates(req, res))
   );
 
   // ── Debug ─────────────────────────────────────────────────────────
-  router.get('/debug/query-plan', (req, res) =>
-    deps.metaController.getQueryPlan(req, res)
-  );
+  router.get('/debug/query-plan', wrap((req, res) => deps.metaController.getQueryPlan(req, res)));
 
   return router;
 }

@@ -37,7 +37,9 @@ const stubKpiRepo = {
 };
 
 const stubTrendRepo = {
-  getRevenueTrend: jest.fn().mockResolvedValue(new RevenueTrend('day', [])),
+  getRevenueTrend: jest
+    .fn()
+    .mockImplementation(async (_filter, grain: 'day' | 'week') => new RevenueTrend(grain, [])),
 };
 
 const stubRankingRepo = {

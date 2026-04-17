@@ -32,7 +32,7 @@ export type TrendQueryDto = z.infer<typeof TrendQuerySchema>;
 // ── /rankings/products ────────────────────────────────────────────────
 export const RankingQuerySchema = BaseDateFilterSchema.extend({
   metric: z.enum(['gmv', 'revenue']).default('revenue'),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
+  limit: z.coerce.number().int().min(1).default(10),
 });
 export type RankingQueryDto = z.infer<typeof RankingQuerySchema>;
 

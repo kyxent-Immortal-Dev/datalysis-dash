@@ -10,9 +10,10 @@
     "lint": "eslint src --ext .ts",
     "format": "prettier --write src/**/*.ts",
     "test": "jest",
-    "db:migrate": "ts-node src/infrastructure/migrations/run.ts",
-    "db:seed": "ts-node src/infrastructure/database/seed.ts",
-    "etl:run": "ts-node src/infrastructure/etl/pipeline.ts"
+    "db:migrate": "node -e \"console.log('Schemas are created from src/infrastructure/migrations/init.sql (Docker init script).')\"",
+    "db:seed": "npm run etl:run:dev",
+    "etl:run": "node dist/infrastructure/etl/pipeline.js",
+    "etl:run:dev": "ts-node src/infrastructure/etl/pipeline.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -36,6 +37,7 @@
     "supertest": "^7.0.0",
     "@types/supertest": "^6.0.2",
     "ts-jest": "^29.2.5",
+    "ts-node": "^10.9.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
