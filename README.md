@@ -130,18 +130,15 @@ backend/data/
 └── product_category_name_translation.csv
 ```
 
-**Download from GitHub mirror (no Kaggle account needed):**
+**Download from Olist GitHub mirror (no Kaggle account needed):**
 ```bash
 cd backend
-mkdir -p data && cd data
-BASE=https://raw.githubusercontent.com/berinhard/olist-ecommerce/master
-curl -O $BASE/olist_orders_dataset.csv
-curl -O $BASE/olist_order_items_dataset.csv
-curl -O $BASE/olist_order_payments_dataset.csv
-curl -O $BASE/olist_products_dataset.csv
-curl -O $BASE/olist_customers_dataset.csv
-curl -O $BASE/product_category_name_translation.csv
+chmod +x scripts/download_olist_data.sh
+./scripts/download_olist_data.sh
 ```
+
+If you download manually, use this base URL:
+`https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets`
 
 ### 2. Configure environment
 
