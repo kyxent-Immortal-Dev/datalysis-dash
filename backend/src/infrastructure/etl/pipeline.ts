@@ -10,11 +10,47 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import fs from 'fs';
 import path from 'path';
 
 const db = new PrismaClient();
 
-const DATA_DIR = process.env.DATA_DIR ?? path.join(__dirname, '../../../../../data');
+const DATA_DIR = process.env.DATA_DIR ?? path.join(__dirname, '../../../data');
+
+async function resetLayers(): Promise<void> {
+  console.log('\n[ETL] Reset: truncating raw, clean and gold layers...');
+
+  await db.$executeRawUnsafe(`
+    TRUNCATE TABLE
+      gold.fact_sales,
+      gold.dim_date,
+      gold.dim_customer,
+      gold.dim_product,
+      gold.dim_order
+    RESTART IDENTITY CASCADE
+  `);
+
+  await db.$executeRawUnsafe(`
+    TRUNCATE TABLE
+      clean.order_items,
+      clean.order_payments,
+      clean.orders,
+      clean.products,
+      clean.customers
+  `);
+
+  await db.$executeRawUnsafe(`
+    TRUNCATE TABLE
+      raw.orders,
+      raw.order_items,
+      raw.order_payments,
+      raw.products,
+      raw.customers,
+      raw.product_category_name_translation
+  `);
+
+  console.log('[ETL] Reset complete.');
+}
 
 async function step1_loadRaw(): Promise<void> {
   console.log('\n[ETL] Step 1: Loading CSVs into raw layer...');
@@ -30,6 +66,9 @@ async function step1_loadRaw(): Promise<void> {
 
   for (const { table, file } of files) {
     const filePath = path.join(DATA_DIR, file);
+    if (!fs.existsSync(filePath)) {
+      throw new Error(`CSV not found for ${table}: ${filePath}`);
+    }
     console.log(`  Loading ${file} → ${table}`);
     await db.$executeRawUnsafe(`
       COPY ${table}
@@ -295,6 +334,7 @@ async function main(): Promise<void> {
   console.log(`   Data directory: ${DATA_DIR}`);
 
   try {
+    await resetLayers();
     await step1_loadRaw();
     await step2_cleanData();
     await step3_buildDimensions();

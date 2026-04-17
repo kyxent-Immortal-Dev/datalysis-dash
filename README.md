@@ -118,10 +118,10 @@ If total item price = 0, allocated value = 0.
 
 ### 1. Get the dataset
 
-Download the Olist CSVs and place them in `data/` at the project root:
+Download the Olist CSVs and place them in backend/data:
 
 ```
-data/
+backend/data/
 ├── olist_orders_dataset.csv
 ├── olist_order_items_dataset.csv
 ├── olist_order_payments_dataset.csv
@@ -132,7 +132,8 @@ data/
 
 **Download from GitHub mirror (no Kaggle account needed):**
 ```bash
-mkdir data && cd data
+cd backend
+mkdir -p data && cd data
 BASE=https://raw.githubusercontent.com/berinhard/olist-ecommerce/master
 curl -O $BASE/olist_orders_dataset.csv
 curl -O $BASE/olist_order_items_dataset.csv
@@ -166,6 +167,8 @@ docker compose ps
 docker compose exec backend npm run etl:run
 ```
 
+The compose stack mounts project data into the DB container at /data, and ETL uses DATA_DIR=/data so PostgreSQL COPY can read files directly.
+
 This runs in 4 steps:
 1. `raw.*` ← CSV files via `COPY`
 2. `clean.*` ← typed + normalized data
@@ -191,6 +194,10 @@ cd backend
 npm install
 cp .env.example .env   # point DATABASE_URL to your local postgres
 npm run dev
+
+# Build once and run ETL against your local DB
+npm run build
+npm run etl:run:dev
 
 # Terminal 2 — Frontend
 cd frontend

@@ -37,11 +37,8 @@ export function clsx(...classes: (string | undefined | null | false)[]): string 
 }
 
 export function getDefaultDateRange(): { from: string; to: string } {
-  const to = new Date();
-  const from = new Date();
-  from.setMonth(from.getMonth() - 3);
   return {
-    from: from.toISOString().split('T')[0],
-    to: to.toISOString().split('T')[0],
+    from: '2017-01-01',
+    to: '2018-08-31',
   };
 }

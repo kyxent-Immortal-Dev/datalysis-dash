@@ -7,3 +7,5 @@ dist/
 .DS_Store
 .next/
 coverage/
+data/
+backend/data/

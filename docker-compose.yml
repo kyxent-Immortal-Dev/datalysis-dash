@@ -11,6 +11,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/src/infrastructure/migrations/init.sql:/docker-entrypoint-initdb.d/01_init.sql
+      - ./backend/data:/data:ro
     ports:
       - "5432:5432"
     healthcheck:
@@ -33,6 +34,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://datalysis:datalysis@db:5432/datalysis
+      DATA_DIR: /data
       PORT: 4000
       NODE_ENV: production
       FRONTEND_URL: http://localhost:3000
