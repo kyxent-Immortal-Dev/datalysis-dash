@@ -1,127 +1,124 @@
-# Datalysis Dashboard
+# Datalysis — Commercial Dashboard
 
-> Commercial intelligence platform for e-commerce sales monitoring — Built for Datalysis technical assessment.
-
-![Stack](https://img.shields.io/badge/Next.js-15-black?logo=next.js) ![Stack](https://img.shields.io/badge/Express-4-blue?logo=express) ![Stack](https://img.shields.io/badge/PostgreSQL-16-blue?logo=postgresql) ![Stack](https://img.shields.io/badge/Prisma-5-teal?logo=prisma) ![Stack](https://img.shields.io/badge/Docker-Compose-blue?logo=docker)
-
----
-
-## Architecture Overview
-
-```
-datalysis-dashboard/
-├── backend/              # Node.js + Express + TypeScript (Hexagonal)
-│   ├── src/
-│   │   ├── domain/       # Entities, Value Objects, Ports (interfaces)
-│   │   ├── application/  # Use Cases
-│   │   ├── infrastructure/ # Prisma repos, ETL pipeline, migrations
-│   │   └── adapters/http/  # Controllers, Routes, DTOs, Middleware
-│   └── tests/            # Unit + integration tests
-├── frontend/             # Next.js 15 + TypeScript + Tailwind CSS
-│   └── src/
-│       ├── app/          # Pages (overview, rankings)
-│       ├── components/   # Cards, Charts, Filters, Layout
-│       └── lib/          # API client, hooks, types, utils
-└── docker-compose.yml    # 3 services: db, backend, frontend
-```
-
-### Hexagonal Architecture (Backend)
-
-```
-HTTP Request
-    ↓
-[Controller]  → validates + calls use case
-    ↓
-[Use Case]    → business logic, depends on ports (interfaces)
-    ↓
-[Port]        → interface (IKpiRepository, etc.)
-    ↓
-[Repository]  → Prisma implementation, SQL against gold.*
-    ↓
-[PostgreSQL]  → gold.fact_sales (driving table)
-```
+> Full-stack sales intelligence platform built for the Datalysis technical assessment.
+> Dataset: Brazilian E-Commerce (Olist) — ≈100K orders.
 
 ---
 
-## Data Model — Star Schema (gold layer)
+## Stack
 
-### Grain
-`gold.fact_sales` → **1 row per order item** (`order_id + order_item_id`)
+| Layer | Tech |
+|---|---|
+| Frontend | Next.js 15 · TypeScript · Tailwind CSS · Recharts |
+| Backend | Node.js + Express · TypeScript · Hexagonal Architecture |
+| ORM | Prisma 5 (multiSchema) |
+| Database | PostgreSQL 16 — 3 layers: `raw`, `clean`, `gold` |
+| Infra | Docker Compose (3 services) |
+| Tests | Jest · Supertest (unit + integration) |
 
-### Dimensions
+---
 
-| Table | Key | Description |
-|---|---|---|
-| `gold.dim_date` | `date_key (DATE)` | Calendar dimension from purchase timestamps |
-| `gold.dim_customer` | `customer_key (TEXT)` | Customer + geo (city, state) |
-| `gold.dim_product` | `product_key (TEXT)` | Product + category (PT + EN) |
-| `gold.dim_order` | `order_key (TEXT)` | Order metadata + all timestamps + status |
+## Architecture
 
-### Fact Table
+```
+┌─────────────────────────────────────────────────────┐
+│                    FRONTEND (Next.js)                │
+│  Overview page     Rankings page    FiltersBar       │
+│  KpiCard ×7        ProductRankingList  Charts        │
+│  useDashboard hooks → API client → /api/*            │
+└──────────────────────────┬──────────────────────────┘
+                           │ HTTP/REST
+┌──────────────────────────▼──────────────────────────┐
+│               BACKEND (Express + Hexagonal)          │
+│                                                      │
+│  [Adapter] Controller → validates (Zod) → Use Case  │
+│  [Application] Use Case → calls Port (interface)    │
+│  [Infrastructure] Prisma Repository → PostgreSQL    │
+│                                                      │
+│  Endpoints:                                          │
+│    GET /api/health                                   │
+│    GET /api/kpis?from=&to=&[filters]                 │
+│    GET /api/trend/revenue?from=&to=&grain=day|week   │
+│    GET /api/rankings/products?metric=gmv|revenue     │
+│    GET /api/meta/categories                          │
+│    GET /api/meta/order-statuses                      │
+│    GET /api/meta/customer-states                     │
+│    GET /api/debug/query-plan?from=&to=               │
+└──────────────────────────┬──────────────────────────┘
+                           │ Prisma (gold.* only)
+┌──────────────────────────▼──────────────────────────┐
+│                  PostgreSQL 16                       │
+│                                                      │
+│  raw.*     CSV mirrors (all TEXT)                    │
+│  clean.*   Typed, deduplicated, normalized           │
+│  gold.*    Star schema (dim + fact_sales)            │
+└─────────────────────────────────────────────────────┘
+```
 
-| Column | Type | Description |
-|---|---|---|
-| `order_id` | TEXT | Order identifier |
-| `order_item_id` | INT | Item within the order |
-| `date_key` | FK → dim_date | Purchase date |
-| `customer_key` | FK → dim_customer | Customer |
-| `product_key` | FK → dim_product | Product |
-| `order_key` | FK → dim_order | Order |
-| `item_price` | DECIMAL | Unit price of item |
-| `freight_value` | DECIMAL | Freight for this item |
-| `payment_value_allocated` | DECIMAL | **Prorated payment** (see below) |
-| `is_delivered` | BOOL | delivered_customer_date IS NOT NULL |
-| `is_canceled` | BOOL | status = 'canceled' |
-| `is_on_time` | BOOL | delivered_date ≤ estimated_date |
+---
 
-### Payment allocation strategy (Opción A)
+## Star Schema (gold layer)
 
-Payments in Olist exist at **order level**, not item level. To maintain item-grain in the fact table:
+**Grain:** `gold.fact_sales` → **1 row per order item** (`order_id + order_item_id`)
+
+```
+                    ┌─────────────┐
+                    │  dim_date   │
+                    │  date_key   │
+                    │  year/month │
+                    │  week/day   │
+                    └──────┬──────┘
+                           │
+┌─────────────┐   ┌────────▼────────┐   ┌──────────────┐
+│ dim_customer│   │   fact_sales    │   │  dim_product │
+│ customer_key├───│  order_id  (PK) ├───│  product_key │
+│ state/city  │   │  order_item_id  │   │  category    │
+└─────────────┘   │  item_price     │   │  weight/dims │
+                  │  freight_value  │   └──────────────┘
+                  │  payment_alloc  │
+                  │  is_delivered   │   ┌──────────────┐
+                  │  is_canceled    │   │  dim_order   │
+                  │  is_on_time     ├───│  order_key   │
+                  └─────────────────┘   │  status      │
+                                        │  timestamps  │
+                                        └──────────────┘
+```
+
+### Payment allocation (Opción A — prorated)
+
+Payments in Olist exist at **order level**. To keep item grain in fact_sales:
 
 ```
 payment_value_allocated =
-  (item_price / sum_of_all_item_prices_in_order) × total_order_payment
+  (item_price / SUM(item_price) for that order) × SUM(payment_value) for that order
 ```
 
-If `total_price_in_order = 0`, allocated value is `0`.
+If total item price = 0, allocated value = 0.
 
 ---
 
 ## KPI Definitions
 
-| KPI | Formula |
-|---|---|
-| **GMV** | `SUM(item_price)` per order range |
-| **Revenue** | `SUM(payment_value_allocated)` per order range |
-| **Orders** | `COUNT(DISTINCT order_id)` |
-| **AOV** | `Revenue / Orders` (0 if no orders) |
-| **Items per Order** | `COUNT(rows) / Orders` |
-| **Cancellation Rate** | `canceled_orders / total_orders` · uses `status = 'canceled'` |
-| **On-Time Delivery** | `delivered_on_or_before_estimated / total_delivered` · `delivered_customer_date ≤ estimated_delivery_date` |
-
-> **Note on Cancellation Rate:** Only `status = 'canceled'` is used (not `unavailable`). This is documented here.
-
----
-
-## Data Layers
-
-| Layer | Schema | Description |
+| KPI | Formula | Source columns |
 |---|---|---|
-| Raw | `raw.*` | CSV files loaded verbatim (all TEXT columns) |
-| Clean | `clean.*` | Typed, deduplicated, null-handled, translations joined |
-| DWH | `gold.*` | Star schema. **Only layer the backend queries** |
+| **GMV** | `SUM(item_price)` | `fact_sales.item_price` |
+| **Revenue** | `SUM(payment_value_allocated)` | `fact_sales.payment_value_allocated` |
+| **Orders** | `COUNT(DISTINCT order_id)` | `fact_sales.order_id` |
+| **AOV** | `Revenue / Orders` | derived |
+| **Items/Order** | `COUNT(rows) / Orders` | derived |
+| **Cancellation Rate** | `canceled_orders / total_orders` | `dim_order.status = 'canceled'` |
+| **On-Time Delivery** | `on_time / total_delivered` | `fact_sales.is_on_time` flag |
+
+> **Cancellation note:** Only `status = 'canceled'` used (not `unavailable`).
+> **On-time note:** `is_on_time = delivered_customer_date <= estimated_delivery_date`
 
 ---
 
-## Quick Start
-
-### Prerequisites
-- Docker + Docker Compose
-- Dataset CSVs (see below)
+## Setup
 
 ### 1. Get the dataset
 
-Download the [Olist Brazilian E-Commerce dataset](https://github.com/berinhard/olist-ecommerce) CSV files and place them in a `data/` folder at the project root:
+Download the Olist CSVs and place them in `data/` at the project root:
 
 ```
 data/
@@ -133,6 +130,18 @@ data/
 └── product_category_name_translation.csv
 ```
 
+**Download from GitHub mirror (no Kaggle account needed):**
+```bash
+mkdir data && cd data
+BASE=https://raw.githubusercontent.com/berinhard/olist-ecommerce/master
+curl -O $BASE/olist_orders_dataset.csv
+curl -O $BASE/olist_order_items_dataset.csv
+curl -O $BASE/olist_order_payments_dataset.csv
+curl -O $BASE/olist_products_dataset.csv
+curl -O $BASE/olist_customers_dataset.csv
+curl -O $BASE/product_category_name_translation.csv
+```
+
 ### 2. Configure environment
 
 ```bash
@@ -140,39 +149,50 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 ```
 
-### 3. Start with Docker Compose
+### 3. Start services
 
 ```bash
 docker compose up --build -d
 ```
 
-### 4. Run ETL pipeline
+Wait for all 3 containers to be healthy:
+```bash
+docker compose ps
+```
+
+### 4. Run ETL pipeline (once)
 
 ```bash
-# Load raw → clean → gold (run once after DB is up)
 docker compose exec backend npm run etl:run
 ```
 
-### 5. Access
+This runs in 4 steps:
+1. `raw.*` ← CSV files via `COPY`
+2. `clean.*` ← typed + normalized data
+3. `gold.dim_*` ← dimensions populated
+4. `gold.fact_sales` ← fact table with prorated payments + flags
+
+### 5. Access the app
 
 | Service | URL |
 |---|---|
-| Frontend | http://localhost:3000 |
-| Backend API | http://localhost:4000/api |
-| Health | http://localhost:4000/api/health |
+| **Frontend** | http://localhost:3000 |
+| **Backend API** | http://localhost:4000/api |
+| **Health check** | http://localhost:4000/api/health |
+| **Query plan** | http://localhost:4000/api/debug/query-plan?from=2017-01-01&to=2018-12-31 |
 
 ---
 
-## Local Development (without Docker)
+## Local Development (no Docker)
 
 ```bash
-# Backend
+# Terminal 1 — Backend
 cd backend
 npm install
-cp .env.example .env   # set DATABASE_URL to your local postgres
+cp .env.example .env   # point DATABASE_URL to your local postgres
 npm run dev
 
-# Frontend
+# Terminal 2 — Frontend
 cd frontend
 npm install
 cp .env.example .env.local
@@ -181,43 +201,53 @@ npm run dev
 
 ---
 
-## API Endpoints
-
-```
-GET /api/health
-GET /api/kpis?from=YYYY-MM-DD&to=YYYY-MM-DD[&order_status=][&customer_state=][&category_name=]
-GET /api/trend/revenue?from=...&to=...&grain=day|week[&filters...]
-GET /api/rankings/products?from=...&to=...&metric=gmv|revenue&limit=10[&filters...]
-```
-
----
-
 ## Running Tests
 
 ```bash
 cd backend
-npm test
-# or with coverage
-npm test -- --coverage
+npm install
+npm test              # all unit + integration tests
+npm test -- --coverage  # with coverage report
 ```
+
+**Test coverage:**
+- `tests/unit/KpiSummary.test.ts` — entity logic (AOV, rates, IPO)
+- `tests/unit/DateRangeFilter.test.ts` — value object validation
+- `tests/unit/GetTopProducts.test.ts` — use case (limit clamping, delegation)
+- `tests/integration/api.test.ts` — all endpoints with stubbed repos (no DB)
 
 ---
 
-## Technical Decisions
+## Technical Decisions & Tradeoffs
 
-| Decision | Rationale |
-|---|---|
-| Hexagonal architecture | Clean separation of concerns; use cases testable without DB |
-| Prisma ORM | Type-safe queries, schema migrations, generator for DWH |
-| Item-grain fact table | Enables product, category, and order-level analytics from one table |
-| Prorated payment (Opción A) | Only consistent way to maintain item-grain with revenue measure |
-| `$queryRawUnsafe` for analytics | Complex dynamic WHERE clauses not expressible in Prisma ORM query API |
-| Next.js App Router | RSC-ready, layout system, easy routing |
-| Recharts | Lightweight, composable, works well with SSR |
-| Tailwind CSS | Utility-first, responsive, dark theme trivial |
+| Decision | Rationale | Tradeoff |
+|---|---|---|
+| Hexagonal architecture | Use cases are DB-agnostic, easily unit-tested | More boilerplate than MVC |
+| Item-grain fact table | Enables product + category + order analytics from one table | Requires payment proration |
+| Opción A (prorated payment) | Only consistent way to maintain item grain | Small floating-point error for orders with 0 price items |
+| `$queryRawUnsafe` for analytics | Dynamic WHERE clauses not expressible in Prisma ORM | Must sanitize inputs (done via Zod before reaching SQL) |
+| `multiSchema` Prisma preview | Lets Prisma manage gold.* entities with type safety | Preview feature — could change in Prisma major versions |
+| Meta endpoints (`/meta/*`) | Frontend filter options are always in sync with actual data | Extra 3 API calls on filter load |
+| Next.js App Router | Modern patterns, RSC-ready, easy routing | Slightly more complex than Pages Router |
+| Recharts | Lightweight, composable, SSR-compatible | Less features than D3/Victory |
+
+---
+
+## Git History
+
+```
+ceccd8a feat(frontend): mobile sidebar, dynamic filters, orders chart
+aaa4138 feat(backend): meta endpoints, debug/query-plan, integration tests
+112ee2e fix(frontend): public/ folder + Dockerfile chown
+24efadf fix: prisma multiSchema + openssl + compose version
+0b171e2 feat(frontend): Next.js 15 dashboard with Tailwind CSS
+317a1df feat(backend): hexagonal architecture scaffold
+7dce724 chore: initial project setup with docker-compose and README
+```
 
 ---
 
 ## Author
 
-**kyxent-Immortal-Dev** · Datalysis Technical Assessment
+**kyxent-Immortal-Dev** · humbertoezequiel.z.c@gmail.com
+Datalysis Full-Stack Assessment (L1)
