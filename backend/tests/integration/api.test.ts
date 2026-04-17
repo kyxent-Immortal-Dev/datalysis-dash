@@ -151,6 +151,7 @@ describe('GET /api/rankings/products', () => {
 
   it('rejects limit > 50', async () => {
     const res = await request(app).get('/api/rankings/products?from=2017-01-01&to=2017-12-31&limit=999');
-    expect(res.status).toBe(200); // limit clamped in use case, not validation error
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Validation Error');
   });
 });
