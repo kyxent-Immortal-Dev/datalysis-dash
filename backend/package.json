@@ -11,7 +11,8 @@
     "format": "prettier --write src/**/*.ts",
     "test": "jest",
     "db:migrate": "node -e \"console.log('Schemas are created from src/infrastructure/migrations/init.sql (Docker init script).')\"",
-    "db:seed": "npm run etl:run:dev",
+    "db:seed": "npm run etl:run",
+    "db:seed:dev": "npm run etl:run:dev",
     "etl:run": "node dist/infrastructure/etl/pipeline.js",
     "etl:run:dev": "ts-node src/infrastructure/etl/pipeline.ts"
   },

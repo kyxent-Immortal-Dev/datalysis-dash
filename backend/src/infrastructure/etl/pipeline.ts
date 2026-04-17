@@ -67,7 +67,8 @@ async function step1_loadRaw(): Promise<void> {
   for (const { table, file } of files) {
     const filePath = path.join(DATA_DIR, file);
     if (!fs.existsSync(filePath)) {
-      throw new Error(`CSV not found for ${table}: ${filePath}`);
+      // In Docker, COPY is executed by PostgreSQL and files may only be mounted in the DB container.
+      console.warn(`  Local file not visible in backend container, continuing for DB COPY: ${filePath}`);
     }
     console.log(`  Loading ${file} → ${table}`);
     await db.$executeRawUnsafe(`
