@@ -11,9 +11,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className="bg-surface text-slate-100 min-h-screen flex">
+      <body className="bg-surface text-slate-100 min-h-screen">
+        {/* Desktop sidebar (hidden on mobile) */}
         <Sidebar />
-        <div className="flex-1 flex flex-col min-h-screen ml-0 lg:ml-64 transition-all duration-300">
+        {/* Main content shifted right on desktop */}
+        <div className="flex flex-col min-h-screen lg:pl-64 transition-all duration-300">
           <TopBar />
           <main className="flex-1 p-4 md:p-6 lg:p-8 animate-fade-in">
             {children}
