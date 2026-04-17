@@ -1,16 +1,17 @@
 // Adapters: Express Router
-// Wires HTTP routes to controllers
 
 import { Router } from 'express';
 import { KpiController } from '../controllers/KpiController';
 import { TrendController } from '../controllers/TrendController';
 import { RankingsController } from '../controllers/RankingsController';
+import { MetaController } from '../controllers/MetaController';
 import { IHealthRepository } from '../../../domain/ports/repositories';
 
 export function createRouter(deps: {
   kpiController: KpiController;
   trendController: TrendController;
   rankingsController: RankingsController;
+  metaController: MetaController;
   healthRepository: IHealthRepository;
 }): Router {
   const router = Router();
@@ -36,6 +37,22 @@ export function createRouter(deps: {
   // ── Rankings ──────────────────────────────────────────────────────
   router.get('/rankings/products', (req, res) =>
     deps.rankingsController.getTopProducts(req, res)
+  );
+
+  // ── Meta (filter options) ─────────────────────────────────────────
+  router.get('/meta/categories', (req, res) =>
+    deps.metaController.getCategories(req, res)
+  );
+  router.get('/meta/order-statuses', (req, res) =>
+    deps.metaController.getOrderStatuses(req, res)
+  );
+  router.get('/meta/customer-states', (req, res) =>
+    deps.metaController.getCustomerStates(req, res)
+  );
+
+  // ── Debug ─────────────────────────────────────────────────────────
+  router.get('/debug/query-plan', (req, res) =>
+    deps.metaController.getQueryPlan(req, res)
   );
 
   return router;

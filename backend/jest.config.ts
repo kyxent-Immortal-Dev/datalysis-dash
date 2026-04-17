@@ -11,7 +11,8 @@ const config: Config = {
     '^@infrastructure/(.*)$': '<rootDir>/src/infrastructure/$1',
     '^@adapters/(.*)$': '<rootDir>/src/adapters/$1',
   },
-  collectCoverageFrom: ['src/**/*.ts', '!src/index.ts'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/index.ts', '!src/infrastructure/etl/**'],
+  coverageReporters: ['text', 'lcov'],
 };
 
 export default config;
